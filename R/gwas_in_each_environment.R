@@ -63,7 +63,7 @@ blues_se <- read.csv(
 )
 
 # Read in genotype file
-geno <- gaston::read.vcf("virus_mapping_2026_production_final.vcf.gz", convert.chr = FALSE)
+geno <- gaston::read.vcf("inputs/virus_mapping_2026_production_final.vcf.gz", convert.chr = FALSE)
 
 # Reassign chromosome names
 geno@snps$chr <- gsub("Chr", "", geno@snps$chr)

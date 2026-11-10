@@ -1,8 +1,52 @@
-## ----setup, include=FALSE----------------------------------------------------------------------------------------
+---
+title: "Virus Rating GWAS Analysis"
+author: "Zachary Winn"
+date: "2025-11-20"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
+```
 
+# Introduction
 
-## ----single_env_adj----------------------------------------------------------------------------------------------
+This is an analysis of the collected virus data associated CSU phenotypic data. In this analysis I do the following:
+
+1.  Read in phenotypic data.
+2.  Convert agronomic data to metric and transform virus data.
+3.  Adjust for blocking factors within environment and calculate best linear unbiased estimates (BLUEs).
+4.  Perform an adjustment across environments using the standard error of 1st stage BLUEs as weights on the residual.
+5.  Read in genetic data (VCF).
+6.  Perform a principle component analysis (PCA) on marker data.
+7.  Fit a Q+K (population structure and relatedness) genome wide association study (GWAS) on the panel.
+8.  Visualize the results.
+
+## Read in phenotypic data and perform spatial adjustment (1st step analysis)
+
+For normal and (transformed) ordinal traits, we use a spatial model in sommer to get BLUEs to be fed forward into a GWAS.
+
+For ordinal virus ratings, we have employed an ranked, inverse normal transformation with a blom offset ($c=0.375$) to approximate a normal distribution. The transformation is as follows:
+
+$$ 
+INT(W_i) = \Phi^{-1} \left( \frac{rank(W_i) - c}{n + 1 - 2c} \right)
+$$
+
+Where $W$ is the set of all original data points and $W_i$ is a single observation, $\Phi^{-1}$ is the inverse of the cumulative distribution function, $c$ is the blom offset ($c=0.375$), and $n$ is the total number of observations. 
+
+For binomial traits (e.g., Julesburg 2025), raw data are retained to be fed forward into a binomial GWAS model where year_experiment_nursery (YEN) are treated as random (e.g., every environment is considered IID).
+
+Here we do the following model to adjust within environment:
+
+$$
+y=\mu+G_i+rc_{jk}+\varepsilon_{ijk}
+$$
+
+Where y is the observation for the $i$-th genotype in the $j$-th row in the $k$-th column, $\mu$ is the population mean, $G_i$ is the fixed genotype effect. The term $rc_{jk}$ denotes the random row-by-column spatial interaction modeled as a two-dimensional penalized tensor-product of marginal B-splines. This spatial effect is defined as $rc = Z_s u_s$, where $Z_s$ is the design matrix constructed from the Kronecker product of row and column B-spline bases ($B_r \otimes B_c$), and $u_s$ is the vector of spline coefficients with $u_s \sim \mathcal{N}(0, \mathbf{I}\sigma^2_s)$. The residual error was assumed $\varepsilon_{ijk} \sim \mathcal{N}(0, \mathbf{I}\sigma^2_\varepsilon)$.
+
+```{r single_env_adj}
 # Ensure BiocManager is installed, as GWASTools and GENESIS are Bioconductor packages
 if (!requireNamespace("BiocManager", quietly = TRUE)) {
   cat("Installing BiocManager...\n")
@@ -41,7 +85,7 @@ INT_blom <- function(x) {
 }
 
 # Read in pheno data
-pheno <- read.csv("privatized_data.csv") |>
+pheno <- read.csv("./inputs/privatized_data.csv") |>
   dplyr::mutate(Y = ifelse(RESPONSE == "GY", Y * (67.25), # Conversion to Kg/H
     ifelse(RESPONSE == "TW", Y * (0.4536 / 0.3524), Y) # Conversion to Kg/Hl
   ))
@@ -292,9 +336,17 @@ if (!file.exists(file.path(directory, "blues_single_environment.csv"))) {
   # Read in
   blues_se <- read.csv(file.path(directory, "blues_single_environment.csv"))
 }
+```
 
+## Calculate adjusted means across environment (2nd step analysis)
 
-## ----multi_env_adj-----------------------------------------------------------------------------------------------
+The BLUEs from the 1st stage analysis are now analyzed in a multiple-environment mixed model weighted by the precision of the first-stage estimates:
+
+$$y_{ij} = \mu + G_i + E_j + \varepsilon_{ij}$$
+
+where $y_{ij}$ is the adjusted mean (BLUE) for the $i$-th genotype in the $j$-th environment, $\mu$ is the overall mean, and $G_i$ is the effect of the $i$-th genotype. $E_j$ represents the random environment effect assuming $E_j \sim \mathcal{N}(0, \sigma^2_E)$. The residual error $\varepsilon_{ij}$ accounts for the heterogeneity of precision from the first stage, distributed as $\varepsilon_{ij} \sim \mathcal{N}(0, \sigma^2_{e}w_{ij}^{-1})$, where $w_{ij}$ represents the weights derived from the inverse of the squared standard errors ($1/SE_{ij}^2$) of the first-stage estimates.
+
+```{r multi_env_adj}
 # Make a directory
 directory <- file.path(
   getwd(),
@@ -579,9 +631,17 @@ if (!file.exists(file.path(directory, "blues_multiple_environment_pre_yd.csv")) 
   blues_me_pre <- read.csv(file.path(directory, "blues_multiple_environment_pre_yd.csv"))
   blues_me_post <- read.csv(file.path(directory, "blues_multiple_environment_post_yd.csv"))
 }
+```
 
+## Read in genetic data and perform for GWAS (3rd step analysis)
 
-## ----gwas_continuous---------------------------------------------------------------------------------------------
+Marker effects were estimated using a generalized least squares model where the response variable was the Best Linear Unbiased Estimator for each genotype derived from the second-stage analysis. Unlike the preceding stage, this analysis assumed homoscedastic errors and did not incorporate observation weights. The model for the $i$-th genotype and $j$-th marker was defined as:
+
+$$y_i = \mu + S_{ij}\alpha_j + u_i + \varepsilon_i$$
+
+where $y_i$ is the BLUE for the $i$-th genotype, $\mu$ is the population intercept, and $S_{ij}$ represents the marker dosage (coded 0, 1, or 2) for the $j$-th SNP with fixed effect $\alpha_j$. The random term $u_i$ accounts for cryptic relatedness and population structure, distributed as $u \sim \mathcal{N}(0, \mathbf{K}\sigma^2_u)$, where $\mathbf{K}$ is the realized genomic relationship matrix. The residual error was assumed independent and identically distributed as $\varepsilon_i \sim \mathcal{N}(0, \sigma^2_e)$.
+
+```{r gwas_continuous}
 # Make a directory
 directory <- file.path(
   getwd(),
@@ -647,7 +707,7 @@ plot_gwas <- function(df,
 #### Pre Yellowing Disease ####
 
 # Read in data
-geno <- gaston::read.vcf("virus_mapping_2026_production_final.vcf.gz", convert.chr = FALSE)
+geno <- gaston::read.vcf("./inputs/virus_mapping_2026_production_final.vcf.gz", convert.chr = FALSE)
 
 # Reassign chromosome names
 geno@snps$chr <- gsub("Chr", "", geno@snps$chr)
@@ -1167,9 +1227,13 @@ write.csv(GWAS_results_continuous_post_yd,
   file.path(directory, "gwas_results_continuous_post_yd.csv"),
   row.names = FALSE
 )
+```
 
+## Binomial GWAS
 
-## ----gwas_binomial-----------------------------------------------------------------------------------------------
+Un-adjusted observations of disease presence/absence were analyzed similarly in a GWAS.
+
+```{r gwas_binomial}
 # Make a directory
 directory <- file.path(
   getwd(),
@@ -1508,4 +1572,4 @@ write.csv(
   file.path(directory, "gwas_results_binomial.csv"),
   row.names = FALSE
 )
-
+```

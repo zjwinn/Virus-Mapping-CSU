@@ -38,7 +38,7 @@ subset_by_top_chr_pos <- gwas_results |>
 
 # Read in genetic data
 geno <- gaston::read.vcf(
-  file.path(getwd(), "virus_mapping_2026_production_final.vcf.gz"),
+  file.path(getwd(), "inputs/virus_mapping_2026_production_final.vcf.gz"),
   convert.chr = FALSE
 )
 
