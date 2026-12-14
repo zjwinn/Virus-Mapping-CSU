@@ -169,7 +169,7 @@ for (i in unique(blues_se$YE)) {
       temp_fit <- try(
         sommer::mmes(
           fixed = predicted.value ~ rID,
-          random = ~YE,
+          random = ~YEN,
           rcov = ~units,
           W = diag(1 / (temp_pheno_sub$std.error^2)),
           data = temp_pheno_sub,
@@ -330,7 +330,7 @@ for (i in unique(blues_se$YE)) {
       dplyr::left_join(temp_gwas, by = c("chr", "variant.id", "pos")) |>
       dplyr::mutate(
         neg_log_pval = -log10(Score.pval),
-        trait = i
+        trait = j
       ) |>
       dplyr::select(
         trait,

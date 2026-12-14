@@ -1135,7 +1135,19 @@ if (file.exists(keyfile_path)) {
 
   # Now get real names and their allelic state
   table_for_pub <- blues_me_haplo_final_with_ids |>
-    dplyr::select(RealFullSampleName, qtl_4A, qtl_4A_coded, Virus_predicted.value, Virus_std.error) |>
+    dplyr::select(
+      RealFullSampleName,
+      qtl_4A,
+      qtl_4A_coded,
+      Wsm2_coded,
+      Cmc4_coded,
+      Virus_predicted.value,
+      Virus_std.error,
+      GY_predicted.value,
+      GY_std.error,
+      TW_predicted.value,
+      TW_std.error
+    ) |>
     dplyr::mutate(
       RealFullSampleName = dplyr::if_else(
         RealFullSampleName == "CO200037R", "Gabriel", RealFullSampleName
@@ -1166,12 +1178,18 @@ if (file.exists(keyfile_path)) {
     ) |>
     dplyr::rename(
       `Cultivar Name` = RealFullSampleName,
-      `K-means Cluster` = qtl_4A,
-      `Predicted Allelic State` = qtl_4A_coded,
+      `4AL K-means Cluster` = qtl_4A,
+      `4AL Haplotype` = qtl_4A_coded,
+      `Wsm2 Haplotype` = Wsm2_coded,
+      `Cmc4 Haplotype` = Cmc4_coded,
       `Visual Virus Rating (Transformed)` = Virus_predicted.value,
-      `SE` = Virus_std.error
+      `Virus SE` = Virus_std.error,
+      `Grain Yield (Kg/Ha)` = GY_predicted.value,
+      `GY SE` = GY_std.error,
+      `Test Weight (Kg/Hl)` = TW_predicted.value,
+      `TW SE` = TW_std.error
     ) |>
-    dplyr::arrange(`Predicted Allelic State`, `Visual Virus Rating (Transformed)`) |>
+    dplyr::arrange(`4AL Haplotype`, `Visual Virus Rating (Transformed)`) |>
     dplyr::filter(
       !`Cultivar Name` %in% c("Fortify SF", "Snowmass 2.0")
     )

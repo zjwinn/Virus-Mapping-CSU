@@ -163,7 +163,7 @@ p3 <- plot_gwas(
         dplyr::filter(trait == "WSMV" & TYPE == "PreDCS")
     )
   ),
-  title = "WSMV Ratings (Transformed)",
+  title = "Virus Ratings (Transformed)",
   lim = lim
 )
 
@@ -249,7 +249,7 @@ summary_table <- predcs_gwas |>
     Trait = dplyr::case_when(
       Trait == "GY" ~ "Grain Yield (Kg/Ha)",
       Trait == "TW" ~ "Test Weight (Kg/Hl)",
-      Trait == "WSMV" ~ "WSMV Ratings (Transformed)"
+      Trait == "WSMV" ~ "Virus Ratings (Transformed)"
     )
   ) |>
   dplyr::filter(

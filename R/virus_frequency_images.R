@@ -45,7 +45,8 @@ raw_data <- read_excel(
       levels = c("Uninfected", "WSMV Only", "TriMV Only", "Co-infected")
     )
   ) |>
-  as.data.frame()
+  as.data.frame() |>
+  dplyr::filter(Year != 2022)
 
 # Calculate empirical frequencies and zero-fill missing factors
 empirical_df <- raw_data |>
@@ -72,6 +73,7 @@ spatial_df <- raw_data |>
   mutate(
     Clean_Location = str_remove(Location, " County"),
     County_Name = trimws(str_split_i(Clean_Location, ",", 1)),
+    County_Name = ifelse(County_Name == "Genoa", "Lincoln", County_Name),
     State_Abbr = trimws(str_split_i(Clean_Location, ",", 2))
   ) |>
   filter(!is.na(State_Abbr)) |>
@@ -104,7 +106,7 @@ map_data <- county_shapes |>
   left_join(completed_spatial_df, by = c("STATEFP" = "state_code", "NAME" = "County_Name"))
 
 # Generate temporal visualization
-pub_plot_1 <- ggplot(empirical_df, aes(x = Year, y = Proportion, fill = State)) +
+pub_plot_1 <- ggplot(empirical_df, aes(x = factor(Year), y = Proportion, fill = State)) +
   geom_col(position = "stack", width = 0.7, color = "black") +
   geom_text(
     aes(label = Label),
@@ -114,8 +116,8 @@ pub_plot_1 <- ggplot(empirical_df, aes(x = Year, y = Proportion, fill = State)) 
     show.legend = FALSE
   ) +
   scale_fill_manual(values = c("gray90", "#E69F00", "#56B4E9", "#D55E00")) +
-  scale_x_continuous(
-    breaks = axis_labels$Year,
+  scale_x_discrete(
+    breaks = as.character(axis_labels$Year),
     labels = paste0(axis_labels$Year, "\n(", axis_labels$Total_Samples, ")")
   ) +
   scale_y_continuous(
@@ -170,7 +172,7 @@ ggsave(
 )
 
 # Generate temporal visualization
-poster_plot_1 <- ggplot(empirical_df, aes(x = Year, y = Proportion, fill = State)) +
+poster_plot_1 <- ggplot(empirical_df, aes(x = factor(Year), y = Proportion, fill = State)) +
   geom_col(position = "stack", width = 0.7, color = "black") +
   geom_text(
     aes(label = Label, color = State),
@@ -181,8 +183,8 @@ poster_plot_1 <- ggplot(empirical_df, aes(x = Year, y = Proportion, fill = State
   ) +
   scale_fill_manual(values = c("#E6E6E6", "#A6A6A6", "#595959", "#1A1A1A")) +
   scale_color_manual(values = c("black", "black", "white", "white")) +
-  scale_x_continuous(
-    breaks = axis_labels$Year,
+  scale_x_discrete(
+    breaks = as.character(axis_labels$Year),
     labels = paste0(axis_labels$Year, "\n(", axis_labels$Total_Samples, ")")
   ) +
   scale_y_continuous(

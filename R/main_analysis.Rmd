@@ -136,11 +136,13 @@ pheno_summary_pre <- pheno_summary |>
   dplyr::filter(YEN %in% pre_yd) |>
   dplyr::select(YEN, GY, TW, WSMV) |>
   tidyr::separate(YEN, into = c("Year", "Location", "Nursery"), sep = ":") |>
-  dplyr::mutate(Location = paste(Location, ", CO", sep = "")) |>
+  dplyr::mutate(
+    Location = ifelse(Location %in% c("Hays", "Healy"), paste0(Location, ", KS"), paste0(Location, ", CO"))
+  ) |>
   dplyr::rename(
     `Grain Yield` = GY,
     `Test Weight` = TW,
-    `WSMV Ratings` = WSMV
+    `Virus Ratings` = WSMV
   )
 
 # Post summaries
@@ -174,13 +176,16 @@ colSums(pheno_summary_post[, 4:ncol(pheno_summary_post)], na.rm = TRUE)[3] - sum
 # Now get table 1
 table_1 <- pheno_summary |>
   tidyr::separate(YEN, into = c("Year", "Location", "Nursery"), sep = ":", remove = FALSE) |>
-  dplyr::group_by(Year, Location) |>
+  dplyr::mutate(
+    Dataset = ifelse(as.numeric(Year) <= 2019, "PreDSS", "PostDSS"),
+    Location = ifelse(Location %in% c("Hays", "Healy"), paste0(Location, ", KS"), paste0(Location, ", CO"))
+  ) |>
+  dplyr::group_by(Dataset, Year, Location) |>
   dplyr::summarise(
     `Grain Yield` = sum(GY, na.rm = TRUE),
     `Test Weight` = sum(TW, na.rm = TRUE),
-    `WSMV Visual Ratings - Ordinal` = sum(WSMV, na.rm = TRUE),
-    `NDVR - Ordinal` = sum(Virus[!grepl("2025:Julesburg", YEN)], na.rm = TRUE),
-    `NDVR - Binomial` = sum(Virus[grepl("2025:Julesburg", YEN)], na.rm = TRUE),
+    `Ordinal (1-9)` = sum(WSMV, na.rm = TRUE) + sum(Virus[!grepl("2025:Julesburg", YEN)], na.rm = TRUE),
+    `Binomial (0|1)` = sum(Virus[grepl("2025:Julesburg", YEN)], na.rm = TRUE),
     .groups = "drop"
   ) |>
   dplyr::arrange(Year, Location)
@@ -395,7 +400,7 @@ if (!file.exists(file.path(directory, "blues_multiple_environment_pre_yd.csv")) 
       fixed = predicted.value ~ rID,
       random = ~YEN,
       rcov = ~units,
-      W = diag(1 / temp1$std.error^2), ,
+      W = diag(1 / temp1$std.error^2),
       data = temp1,
       dateWarning = FALSE,
       henderson = FALSE
@@ -431,41 +436,6 @@ if (!file.exists(file.path(directory, "blues_multiple_environment_pre_yd.csv")) 
     file.path(directory, "blues_multiple_environment_pre_yd.csv"),
     row.names = FALSE
   )
-
-  # Make object for correlation visualization
-  blues_me_corr <- blues_me_pre |>
-    dplyr::select(
-      rID,
-      GY_predicted.value,
-      TW_predicted.value,
-      WSMV_predicted.value
-    ) |>
-    dplyr::rename(
-      `Grain Yield (Kg/Ha)` = GY_predicted.value,
-      `Test Weight (Kg/Hl)` = TW_predicted.value,
-      `WSMV (Transformed)` = WSMV_predicted.value
-      # `Virus Ratings (Transformed)` = Virus_predicted.value
-    ) |>
-    tidyr::drop_na()
-
-  # Now look at correlation among BLUEs
-  jpeg(
-    filename = file.path(directory, "blues_multiple_environment_pre_yd_pairs_plot.jpg"),
-    width = 8,
-    height = 8,
-    units = "in",
-    res = 320
-  )
-
-  psych::pairs.panels(blues_me_corr[, 2:4],
-    hist.col = "gray",
-    stars = TRUE,
-    lm = TRUE,
-    line.col = "red",
-    density = TRUE
-  )
-
-  dev.off()
 
   #### Post Yellowing Disease ####
 
@@ -541,89 +511,6 @@ if (!file.exists(file.path(directory, "blues_multiple_environment_pre_yd.csv")) 
     row.names = FALSE
   )
 
-  # Make object for correlation visualization
-  blues_me_corr <- blues_me_post |>
-    dplyr::select(rID, GY_predicted.value, TW_predicted.value, Virus_predicted.value) |>
-    dplyr::rename(
-      `Grain Yield (Kg/Ha)` = GY_predicted.value,
-      `Test Weight (Kg/Hl)` = TW_predicted.value,
-      # `WSMV (Transformed)` = WSMV_predicted.value
-      `Virus Ratings (Transformed)` = Virus_predicted.value
-    ) |>
-    tidyr::drop_na()
-
-  # Now look at correlation among BLUEs
-  jpeg(
-    filename = file.path(directory, "blues_multiple_environment_post_yd_pairs_plot.jpg"),
-    width = 8,
-    height = 8,
-    units = "in",
-    res = 320
-  )
-
-  psych::pairs.panels(blues_me_corr[, 2:4],
-    hist.col = "gray",
-    stars = TRUE,
-    lm = TRUE,
-    line.col = "red",
-    density = TRUE
-  )
-
-  dev.off()
-
-  # Calculate Table 2
-  table_2 <- blues_me_pre |>
-    dplyr::select(2, 4, 6) |>
-    dplyr::rename(
-      "Grain Yield (Kg/Ha)" = 1,
-      "Test Weight (Kg/Hl)" = 2,
-      "WSMV Visual Ratings (Transformed)" = 3
-    ) |>
-    tidyr::pivot_longer(c("Grain Yield (Kg/Ha)", "Test Weight (Kg/Hl)", "WSMV Visual Ratings (Transformed)")) |>
-    dplyr::rename("Trait" = name) |>
-    dplyr::group_by(Trait) |>
-    dplyr::summarise(
-      Min = min(value, na.rm = TRUE),
-      Mean = mean(value, na.rm = TRUE),
-      Max = max(value, na.rm = TRUE),
-      SD = sd(value, na.rm = TRUE)
-    ) |>
-    dplyr::mutate(`Data Set` = "PreDCS") |>
-    dplyr::select(`Data Set`, dplyr::everything())
-
-  # Temp for table 2
-  temp <- blues_me_post |>
-    dplyr::select(2, 4, 6) |>
-    dplyr::rename(
-      "Grain Yield (Kg/Ha)" = 1,
-      "Test Weight (Kg/Hl)" = 2,
-      "Viral Visual Ratings (Transformed)" = 3
-    ) |>
-    tidyr::pivot_longer(c("Grain Yield (Kg/Ha)", "Test Weight (Kg/Hl)", "Viral Visual Ratings (Transformed)")) |>
-    dplyr::rename("Trait" = name) |>
-    dplyr::group_by(Trait) |>
-    dplyr::summarise(
-      Min = min(value, na.rm = TRUE),
-      Mean = mean(value, na.rm = TRUE),
-      Max = max(value, na.rm = TRUE),
-      SD = sd(value, na.rm = TRUE)
-    ) |>
-    dplyr::mutate(`Data Set` = "PostDCS") |>
-    dplyr::select(`Data Set`, dplyr::everything())
-
-  # Rbind
-  table_2 <- rbind(table_2, temp)
-
-  # Order
-  table_2 <- table_2[c(1, 4, 2, 5, 3, 6), ]
-
-  # Write out
-  write.csv(
-    table_2,
-    file.path(directory, "Table_2.csv"),
-    row.names = FALSE
-  )
-
   # Save image
   save.image(file.path(directory, "multi-environmental-models.RData"))
 } else {
@@ -631,6 +518,122 @@ if (!file.exists(file.path(directory, "blues_multiple_environment_pre_yd.csv")) 
   blues_me_pre <- read.csv(file.path(directory, "blues_multiple_environment_pre_yd.csv"))
   blues_me_post <- read.csv(file.path(directory, "blues_multiple_environment_post_yd.csv"))
 }
+
+# Make object for PreDSS correlation visualization (Figure 2)
+blues_me_corr <- blues_me_pre |>
+  dplyr::select(
+    rID,
+    GY_predicted.value,
+    TW_predicted.value,
+    WSMV_predicted.value
+  ) |>
+  dplyr::rename(
+    `Grain Yield (Kg/Ha)` = GY_predicted.value,
+    `Test Weight (Kg/Hl)` = TW_predicted.value,
+    `Virus Ratings (Transformed)` = WSMV_predicted.value
+  ) |>
+  tidyr::drop_na()
+
+# Now look at correlation among PreDSS BLUEs
+jpeg(
+  filename = file.path(directory, "blues_multiple_environment_pre_yd_pairs_plot.jpg"),
+  width = 8,
+  height = 8,
+  units = "in",
+  res = 320
+)
+
+psych::pairs.panels(blues_me_corr[, 2:4],
+  hist.col = "gray",
+  stars = TRUE,
+  lm = TRUE,
+  line.col = "red",
+  density = TRUE
+)
+
+dev.off()
+
+# Make object for PostDSS correlation visualization (Figure 3)
+blues_me_corr <- blues_me_post |>
+  dplyr::select(rID, GY_predicted.value, TW_predicted.value, Virus_predicted.value) |>
+  dplyr::rename(
+    `Grain Yield (Kg/Ha)` = GY_predicted.value,
+    `Test Weight (Kg/Hl)` = TW_predicted.value,
+    `Virus Ratings (Transformed)` = Virus_predicted.value
+  ) |>
+  tidyr::drop_na()
+
+# Now look at correlation among PostDSS BLUEs
+jpeg(
+  filename = file.path(directory, "blues_multiple_environment_post_yd_pairs_plot.jpg"),
+  width = 8,
+  height = 8,
+  units = "in",
+  res = 320
+)
+
+psych::pairs.panels(blues_me_corr[, 2:4],
+  hist.col = "gray",
+  stars = TRUE,
+  lm = TRUE,
+  line.col = "red",
+  density = TRUE
+)
+
+dev.off()
+
+# Calculate Table 2
+table_2 <- blues_me_pre |>
+  dplyr::select(2, 4, 6) |>
+  dplyr::rename(
+    "Grain Yield (Kg/Ha)" = 1,
+    "Test Weight (Kg/Hl)" = 2,
+    "Virus Ratings (Transformed)" = 3
+  ) |>
+  tidyr::pivot_longer(c("Grain Yield (Kg/Ha)", "Test Weight (Kg/Hl)", "Virus Ratings (Transformed)")) |>
+  dplyr::rename("Trait" = name) |>
+  dplyr::group_by(Trait) |>
+  dplyr::summarise(
+    Min = min(value, na.rm = TRUE),
+    Mean = mean(value, na.rm = TRUE),
+    Max = max(value, na.rm = TRUE),
+    SD = sd(value, na.rm = TRUE)
+  ) |>
+  dplyr::mutate(`Data Set` = "PreDSS") |>
+  dplyr::select(`Data Set`, dplyr::everything())
+
+# Temp for table 2
+temp <- blues_me_post |>
+  dplyr::select(2, 4, 6) |>
+  dplyr::rename(
+    "Grain Yield (Kg/Ha)" = 1,
+    "Test Weight (Kg/Hl)" = 2,
+    "Virus Ratings (Transformed)" = 3
+  ) |>
+  tidyr::pivot_longer(c("Grain Yield (Kg/Ha)", "Test Weight (Kg/Hl)", "Virus Ratings (Transformed)")) |>
+  dplyr::rename("Trait" = name) |>
+  dplyr::group_by(Trait) |>
+  dplyr::summarise(
+    Min = min(value, na.rm = TRUE),
+    Mean = mean(value, na.rm = TRUE),
+    Max = max(value, na.rm = TRUE),
+    SD = sd(value, na.rm = TRUE)
+  ) |>
+  dplyr::mutate(`Data Set` = "PostDSS") |>
+  dplyr::select(`Data Set`, dplyr::everything())
+
+# Rbind
+table_2 <- rbind(table_2, temp)
+
+# Order
+table_2 <- table_2[c(1, 4, 2, 5, 3, 6), ]
+
+# Write out
+write.csv(
+  table_2,
+  file.path(directory, "Table_2.csv"),
+  row.names = FALSE
+)
 ```
 
 ## Read in genetic data and perform for GWAS (3rd step analysis)
